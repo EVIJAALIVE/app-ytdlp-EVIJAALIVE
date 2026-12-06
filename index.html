@@ -3,20 +3,122 @@
   <head>
     <meta charset="utf-8" />
     <meta name="color-scheme" content="light dark" />
-    <title>My App</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>yt-dlp</title>
     <style>
-      :root { color-scheme: light dark }
-      body { margin: 0; padding: 32px; font: 15px/1.5 system-ui, sans-serif; color: #1f1d26; background: #f6f5fa }
-      h1 { margin: 0 0 8px; font-size: 22px }
+      :root { color-scheme: light dark; --bg: #f4f1ea; --ink: #1c1915; --card: #fffdf8; --line: #d9d1c5; --accent: #9f2d2d; --muted: #5c564c }
       @media (prefers-color-scheme: dark) {
-        body { color: #e8e6f0; background: #1f1d26 }
+        :root { --bg: #1c1915; --ink: #f4f1ea; --card: #26221c; --line: #3d3830; --accent: #e07070; --muted: #b7aea0 }
       }
+      * { box-sizing: border-box }
+      body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: var(--ink); background: var(--bg) }
+      header, main { width: min(980px, calc(100% - 32px)); margin: 0 auto }
+      header { padding: 22px 0 8px }
+      h1 { margin: 0; font-size: 28px }
+      h2 { margin: 0 0 10px; font-size: 18px }
+      p { margin: 8px 0 }
+      .muted { color: var(--muted) }
+      form, section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 12px 0 }
+      label { display: block; font-weight: 650; margin: 8px 0 4px }
+      input[type="url"], input[type="number"], textarea, select { width: 100%; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px }
+      textarea { min-height: 72px; resize: vertical }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px }
+      .times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+      button { font: inherit; border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 8px; padding: 8px 12px; cursor: pointer }
+      button.primary { background: var(--accent); color: white; border-color: transparent }
+      button:disabled { opacity: 0.55; cursor: not-allowed }
+      button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+      #error { color: var(--accent); white-space: pre-wrap; max-height: 180px; overflow: auto }
+      #error:empty, #status:empty { display: none }
+      .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 8px }
+      .bar > span { display: block; height: 100%; width: 0; background: var(--accent) }
+      fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 0; padding: 8px 12px }
+      .format { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0 }
+      ul, ol { list-style: none; padding: 0; margin: 0 }
+      li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); padding: 8px 0 }
+      li:first-child { border-top: 0 }
+      video, audio { width: 100%; margin-top: 8px }
+      [hidden] { display: none !important }
     </style>
   </head>
   <body>
-    <h1>My App</h1>
-    <p data-i18n="intro"></p>
-    <p id="status"></p>
+    <header>
+      <h1>yt-dlp</h1>
+      <p class="muted" id="version"></p>
+    </header>
+    <main>
+      <p id="status" role="status"></p>
+      <p id="error" role="alert"></p>
+      <form id="lookup">
+        <label for="url" data-i18n="urlLabel">Video URL</label>
+        <input id="url" name="url" type="url" autocomplete="off" spellcheck="false" required data-i18n-placeholder="urlPlaceholder" placeholder="https://" />
+        <div class="row">
+          <button type="submit" id="list" class="primary" data-i18n="list">List formats</button>
+          <button type="button" id="use-fixture" data-i18n="useFixture">Use bundled test page</button>
+        </div>
+        <p class="muted" id="fixture-line"></p>
+        <h2 id="media-title" hidden></h2>
+        <p id="media-meta" class="muted" hidden></p>
+        <fieldset>
+          <legend data-i18n="formatsLegend">Available formats</legend>
+          <div id="formats"></div>
+        </fieldset>
+        <div class="times">
+          <div>
+            <label for="clip-start" data-i18n="clipStart">Clip start (seconds)</label>
+            <input id="clip-start" type="number" min="0" step="0.1" inputmode="decimal" />
+          </div>
+          <div>
+            <label for="clip-end" data-i18n="clipEnd">Clip end (seconds)</label>
+            <input id="clip-end" type="number" min="0" step="0.1" inputmode="decimal" />
+          </div>
+        </div>
+        <label for="bitrate" data-i18n="bitrate">MP3 bitrate</label>
+        <select id="bitrate">
+          <option value="128K">128 kbps</option>
+          <option value="192K" selected>192 kbps</option>
+          <option value="320K">320 kbps</option>
+        </select>
+        <div class="row">
+          <button type="button" id="download" class="primary" data-i18n="download">Download</button>
+          <button type="button" id="download-audio" data-i18n="downloadAudio">Download MP3</button>
+          <button type="button" id="download-clip" data-i18n="downloadClip">Download clip</button>
+          <button type="button" id="cancel" disabled data-i18n="cancel">Cancel download</button>
+        </div>
+        <div class="bar" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="progress-text" hidden>
+          <span id="progress-fill"></span>
+        </div>
+        <p id="progress-text" class="muted"></p>
+      </form>
+
+      <section>
+        <h2 data-i18n="playerHeading">Player</h2>
+        <p class="muted" id="player-caption" data-i18n="playerEmpty">Open a file from history to play it here.</p>
+        <video id="player" controls hidden></video>
+        <audio id="audio-player" controls hidden></audio>
+      </section>
+
+      <section>
+        <h2 data-i18n="historyHeading">History</h2>
+        <ul id="history"></ul>
+      </section>
+
+      <section>
+        <h2 data-i18n="queueHeading">Queue</h2>
+        <label for="queue-input" data-i18n="queueLabel">URLs to queue, one per line</label>
+        <textarea id="queue-input"></textarea>
+        <label for="queue-mode" data-i18n="queueMode">Queue as</label>
+        <select id="queue-mode">
+          <option value="video" data-i18n="modeVideo">Video</option>
+          <option value="audio" data-i18n="modeAudio">MP3</option>
+        </select>
+        <div class="row">
+          <button type="button" id="queue-add" data-i18n="queueAdd">Add to queue</button>
+          <button type="button" id="queue-start" class="primary" data-i18n="queueStart">Start queue</button>
+        </div>
+        <ol id="queue"></ol>
+      </section>
+    </main>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

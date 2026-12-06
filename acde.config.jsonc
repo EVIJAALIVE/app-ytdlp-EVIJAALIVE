@@ -1,27 +1,170 @@
 {
   "$schema": "./acde.config.schema.json",
-  // A window app: a plain web page (index.html), with an optional backend in server.ts. System features come from
-  // acde:* modules (import { fs } from 'acde:fs'), granted by capabilities. For editor types write
-  // /// <reference types="@acde/api/app" /> (the app modules; shell modules are only for desktops and their own apps).
+  // yt-dlp packaged for Dopame OS. The page is served by the backend, which runs the bundled Python.
   "type": "app",
-  "id": "my-app",
-  "label": "My App",
-  // icon: a freedesktop icon name (application-x-executable, accessories-calculator …) or an .svg / .png in the project (like "icon.svg"),
-  // copied into the package at build time.
-  "icon": "application-x-executable",
+  "id": "yt-dlp",
+  "label": "yt-dlp",
+  "icon": "icon.svg",
   "entry": "index.html",
-  // capabilities: the system features the app uses. "fs": true gives the app's private folder and the folders the user
-  // picks for it; name public places in fs.roots, and declaring one is what gives the app access to it:
-  // "fs": { "roots": ["documents"] }
-  // (desktop, documents, downloads, music, pictures, videos).
+  "version": "2026.12.06",
+  "size": [1080, 800],
   "capabilities": {},
-  // optional: capabilities the app can run without; they are not imported statically but taken with
-  // await import('acde:<name>'), which rejects where the platform lacks them.
   "optional": [],
-  // services: desktop services the app uses (import 'acde:<name>'); not the name of a system module.
   "services": [],
-  // requests: the private requests the app accepts (another app calls open('my-app', { kind: '<name>' }));
-  // schemes: the URL schemes whose links it opens (lower case, without the colon).
   "requests": [],
-  "schemes": []
+  "schemes": [],
+  "backend": {
+    "entry": "src/server.js",
+    "port": 3000,
+    "files": ["runtime/python", "runtime/ffmpeg", "runtime/deno", "runtime/fixture", "index.html", "src", "icon.svg"]
+  },
+  "actions": [
+    {
+      "name": "list_formats",
+      "description": "用随包的 yt-dlp -J 读取一个 http(s) 视频地址的标题和可用格式。不要传播放列表地址。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "视频页面或媒体文件的 http(s) 地址" }
+        },
+        "required": ["url"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "formats": { "type": "array" }
+        }
+      },
+      "annotations": { "toolRisk": "readOnly" }
+    },
+    {
+      "name": "download_video",
+      "description": "把视频下载到应用数据目录，并写入历史记录。formatId 可空，空则由 yt-dlp 选择。startSeconds 和 endSeconds 同时给出时只下载该片段。这是长时间操作，progress 的 done 是 0 到 1 的比例。",
+      "longRunning": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "视频 http(s) 地址" },
+          "formatId": { "type": "string", "description": "yt-dlp 格式 id，可空" },
+          "startSeconds": { "type": "string", "description": "片段开始秒数，可空" },
+          "endSeconds": { "type": "string", "description": "片段结束秒数，可空" }
+        },
+        "required": ["url"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "filename": { "type": "string" }
+        }
+      },
+      "annotations": { "toolRisk": "risky" }
+    },
+    {
+      "name": "download_audio",
+      "description": "只下载音频并转成 MP3，文件在应用数据目录。bitrate 可以是 128K、192K 或 320K，缺省用已保存的比特率。长时间操作，progress 的 done 是 0 到 1。",
+      "longRunning": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "视频 http(s) 地址" },
+          "bitrate": { "type": "string", "description": "128K、192K 或 320K" }
+        },
+        "required": ["url"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "filename": { "type": "string" },
+          "codec": { "type": "string" }
+        }
+      },
+      "annotations": { "toolRisk": "risky" }
+    },
+    {
+      "name": "list_history",
+      "description": "列出已经下载的文件。关掉应用再打开后，这份列表还在。",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": { "type": "array" }
+        }
+      },
+      "annotations": { "toolRisk": "readOnly" }
+    },
+    {
+      "name": "open_download",
+      "description": "在窗口里打开历史记录中的一个文件并播放。id 来自 list_history。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "历史记录 id" }
+        },
+        "required": ["id"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "filename": { "type": "string" }
+        }
+      },
+      "annotations": { "toolRisk": "risky" }
+    },
+    {
+      "name": "cancel_download",
+      "description": "取消当前正在进行的下载。id 可空，空则取消当前这一条。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "正在下载的 job id，可空" }
+        }
+      },
+      "annotations": { "toolRisk": "risky" }
+    },
+    {
+      "name": "add_to_queue",
+      "description": "把 1 到 20 个视频地址加入下载队列。队列写在应用数据目录，关掉应用还在。mode 是 video 或 audio。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "description": "一条地址" },
+          "urls": { "type": "array", "items": { "type": "string" }, "description": "多条地址" },
+          "mode": { "type": "string", "description": "video 或 audio" }
+        }
+      },
+      "annotations": { "toolRisk": "risky" }
+    },
+    {
+      "name": "list_queue",
+      "description": "查看下载队列和每一条的状态。",
+      "inputSchema": { "type": "object", "properties": {} },
+      "annotations": { "toolRisk": "readOnly" }
+    },
+    {
+      "name": "start_queue",
+      "description": "按顺序下载队列里等待中的地址。长时间操作，progress 的 done 是 0 到 1。",
+      "longRunning": true,
+      "inputSchema": { "type": "object", "properties": {} },
+      "annotations": { "toolRisk": "risky" }
+    },
+    {
+      "name": "set_mp3_bitrate",
+      "description": "保存 MP3 比特率。关掉应用再打开后仍然是这个值。只能是 128K、192K 或 320K。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bitrate": { "type": "string", "description": "128K、192K 或 320K" }
+        },
+        "required": ["bitrate"]
+      },
+      "annotations": { "toolRisk": "risky" }
+    }
+  ]
 }

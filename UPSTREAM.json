@@ -1,0 +1,9 @@
+{
+  "name": "yt-dlp",
+  "url": "https://github.com/yt-dlp/yt-dlp",
+  "tag": "2026.12.06",
+  "commit": "8e2116f51251506f0f041f089695a375b528ed4b",
+  "license": "Unlicense",
+  "source": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp.tar.gz",
+  "sourceSha256": "cab73de8438ec1e56bd7bc50d7924e56cce46a75927cd58c5ea9ca8ad0676e4f"
+}
